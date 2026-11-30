@@ -6,6 +6,39 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The remaster ([docs/remaster.md](docs/remaster.md)): `d3d.ren`'s Direct3D 6
+  drawn on the GPU through pcrecomp's `gpu3d/d3d6` (Direct3D 11), with its
+  second texture stage, so the first level is lightmapped in one pass as on a
+  multitexture card of 2000 (needs pcrecomp#240). In the first level on a
+  Radeon RX 6700, offscreen: 27-28 frames a second at 1920x1080, 35 at
+  640x480, 26 at 2560x1080, 14 at 3840x2160; `--classic` (Direct3D's
+  RGB device) 7.7-7.9 at 640x480.
+- Any resolution: the engine draws at `--res WxH`, by default 16:9 at 85% of
+  the work area (headless: 1920x1080).
+- Widescreen (Hor+): `hook_fov` on the engine's SetCameraFOV (client.exe
+  `0x01CAE7B0`) gives a wide screen the 4:3 game's vertical view and widens the
+  horizontal one; `--classic-fov` for the game's own.
+- The window through pcrecomp's presenter (`present_attach`): F10 settings,
+  F11 and Alt+Enter fullscreen, its place and size in `kiss.ini`; an Xbox pad
+  as KISS's default keys (`--no-pad`).
+- `--fps`, `--d3d6-log` (the renderer's census), `--stages`, `--msaa`,
+  `--res`, `--classic`, `--classic-fov`; `--shot` and `--record` take gpu3d's
+  picture at its full size.
+
+### Changed
+- No relaunch under Windows' `16BITCOLOR` layer by default: d3d6 makes the
+  surfaces 16-bit itself (`--classic` still relaunches).
+- The Setup shortcut runs `kiss.exe --run`; the host passes the engine its own
+  `+windowed 1 +RGBRast 1 +ScreenWidth/+ScreenHeight` (and `+soundenable 0`
+  under `PCRECOMP_MUTE`). Setup checks pcrecomp for the second texture stage.
+
+### Fixed
+- Over ssh (a test VM's session 0) the menus took no keys: the engine's window
+  is never visible there, and `--key` posted only to visible windows. The host
+  also finds it by its title now; the scripted path reaches the first level
+  headless on the netlab testbox.
+
 ## [0.1.0] - 2026-11-20
 
 - Builds against pcrecomp main; the `pcrecomp-ingame` branch is merged.

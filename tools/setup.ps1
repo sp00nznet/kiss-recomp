@@ -117,7 +117,8 @@ $need = @(@('the DirectInput HINSTANCE shim', 'runtime\native32\native32.c', 'di
           @('the EnumDevices split', 'runtime\native32\native32.c', 'di_enum_split'),
           @('the headless desktop', 'runtime\native32\native32.c', 'native32_headless'),
           @('the loader reservation check', 'runtime\recomp32\image_loader.c', 'native32_hold_image'),
-          @('the synthetic DirectInput keyboard', 'runtime\native32\native32.h', 'native32_input_key'))
+          @('the synthetic DirectInput keyboard', 'runtime\native32\native32.h', 'native32_input_key'),
+          @('Direct3D 6 on the GPU with a second texture stage (gpu3d/d3d6)', 'runtime\gpu3d\d3d6.c', 'g_uv2'))
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
@@ -202,7 +203,7 @@ $lnk = Join-Path $Root 'KISS Psycho Circus.lnk'
 $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk)
 $s.TargetPath = Join-Path $Root 'build\kiss.exe'
-$s.Arguments = '--run -- +windowed 1 +RGBRast 1'
+$s.Arguments = '--run'
 $s.WorkingDirectory = $Root
 $s.IconLocation = (Join-Path $Root 'game\psycho.exe') + ',0'
 $s.Save()

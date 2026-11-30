@@ -3,7 +3,7 @@
 #
 #   py -3 tools/rebase.py && py -3 tools/catalog.py && py -3 run_lift.py
 #   build.cmd                # vcvarsall x86 + CMake + Ninja -> build/kiss.exe
-#   build\kiss.exe --run -- +windowed 1
+#   build\kiss.exe --run     # the remaster on the GPU; --classic for the original renderer
 # =============================================================================
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -33,6 +33,10 @@ add_executable(kiss
   ${PCRECOMP}/runtime/replay/replay.c
   ${GEN_SOURCES}
 )
+include(${PCRECOMP}/cmake/pcrecomp_gpu3d.cmake)
+pcrecomp_gpu3d(kiss)          # the 3D on Direct3D 11 (gpu3d/d3d6)
+include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
+pcrecomp_present(kiss)        # the window: F10, F11, the ini, the pad
 target_include_directories(kiss PRIVATE
   src/runtime src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/recomp32)
 target_compile_definitions(kiss PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
@@ -48,7 +52,7 @@ target_link_options(kiss PRIVATE /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO
 set(GEN_OPT "/Od" CACHE STRING "optimization for the generated C")
 set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "/w;${GEN_OPT}")
 set_source_files_properties(src/runtime/host.c PROPERTIES COMPILE_OPTIONS "/W3")
-target_link_libraries(kiss PRIVATE user32 gdi32 kernel32 winmm)
+target_link_libraries(kiss PRIVATE user32 gdi32 kernel32 winmm dxguid)
 
 option(KISS_TRACE "record a ring buffer of lifted function entries" OFF)
 if(KISS_TRACE)

@@ -71,7 +71,9 @@ some-folder\
    ```
    Expected: eight `[bind] ... 0 unresolved` lines, then
    `(dry run: mapped and bound; --run enters 0x01D2339C)`.
-7. Play: `build\kiss.exe --run -- +windowed 1 +RGBRast 1`.
+7. Play: `build\kiss.exe --run` (the remaster, on the GPU; `--classic` for the original
+   software renderer). The host passes the engine `+windowed 1 +RGBRast 1 +ScreenWidth
+   +ScreenHeight` itself.
 
 The usual trip-ups: `python` opening the Microsoft Store (Windows' alias
 placeholder; use `py -3`, or turn the alias off in *Settings > Apps > Advanced
