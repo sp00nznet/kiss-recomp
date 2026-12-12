@@ -93,6 +93,13 @@ Windowed, the surfaces take the desktop's format and the renderer draws
 16-bit only (half-width, speckled images on a 32-bit desktop), so the host
 runs itself again under Windows' `16BITCOLOR` layer, as Shogo's does.
 
+A profile can undo `+windowed 1`: the ones the original game wrote in full
+screen say `"Windowed" "0"`, and the engine applies a profile when it is
+picked. It loads `d3d.ren` again, d3d6 answers with its full-screen flip
+chain, the renderer gives up after six tries and the process ends with exit
+code 0 and no message. `windowed_profiles` sets that digit to 1 before the
+engine starts.
+
 ## 6. Headless
 
 `--headless` (`native32_headless`) runs the host again on a private desktop

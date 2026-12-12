@@ -38,6 +38,9 @@ All notable changes to this project are documented here. The format follows
   is never visible there, and `--key` posted only to visible windows. The host
   also finds it by its title now; the scripted path reaches the first level
   headless on the netlab testbox.
+- A profile that says full screen (`"Windowed" "0"`, as the original game
+  writes) ended the game as soon as it was picked; the host sets it to
+  windowed before the start.
 
 ## [0.1.0] - 2026-11-20
 

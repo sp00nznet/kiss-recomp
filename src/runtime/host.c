@@ -904,6 +904,37 @@ static int di_probe(void) {
     return 0;
 }
 
+/* A profile keeps the display settings, and one the original game wrote says
+ * "Windowed" "0". The engine applies a profile when it is picked, after the
+ * command line's +windowed 1, restarts the renderer in full screen, gives up
+ * after six tries and ends the process with exit code 0. So the profiles say
+ * windowed, as the host does: one digit, in place. */
+static void windowed_profiles(void) {
+    static const char off[] = "\"Windowed\" \"0\"";
+    WIN32_FIND_DATAA fd;
+    char path[MAX_PATH];
+    _snprintf(path, sizeof path - 1, "%s\\profiles\\*.cfg", g_game_dir);
+    path[sizeof path - 1] = 0;
+    HANDLE d = FindFirstFileA(path, &fd);
+    if (d == INVALID_HANDLE_VALUE) return;
+    do {
+        char text[1 << 15];   /* a profile is about 8 KB */
+        _snprintf(path, sizeof path - 1, "%s\\profiles\\%s", g_game_dir, fd.cFileName);
+        path[sizeof path - 1] = 0;
+        FILE* f = fopen(path, "r+b");
+        if (!f) continue;
+        text[fread(text, 1, sizeof text - 1, f)] = 0;
+        const char* at = strstr(text, off);
+        if (at) {
+            fseek(f, (long)(at - text) + (long)sizeof off - 3, SEEK_SET);   /* the 0 */
+            fputc('1', f);
+            printf("[host] profiles\\%s: full screen -> windowed\n", fd.cFileName);
+        }
+        fclose(f);
+    } while (FindNextFileA(d, &fd));
+    FindClose(d);
+}
+
 static int host_main(int argc, char** argv) {
     const char* game = "game";
     char rebased[MAX_PATH] = "work\\rebased", tail[1024] = "";
@@ -1069,6 +1100,7 @@ static int host_main(int argc, char** argv) {
         printf("\n(dry run: mapped and bound; --run enters 0x%08X)\n", entry);
         return 0;
     }
+    windowed_profiles();
     replay_init(rp_record ? rp_record : "", rp_replay ? rp_replay : "", rp_keys ? rp_keys : "");
     g_vclock = rp_record || rp_replay || rp_keys;
     if (!SetCurrentDirectoryA(g_game_dir)) { fprintf(stderr, "cannot enter %s\n", g_game_dir); return 1; }
