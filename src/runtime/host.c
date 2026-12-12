@@ -649,8 +649,9 @@ static void attach_window(void) {
 
 /* The pad, as the keys of KISS's default controls (autoexec.cfg's
  * rangebinds), pressed for real (SendInput: the engine reads DirectInput)
- * while the window is in front. Sticks are digital: past half, the key is
- * down. --no-pad turns it off. */
+ * while the window is in front. The left stick is digital: past half, the key
+ * is down. The right stick is analog look (look_step, hook_read_input).
+ * --no-pad turns it off. */
 extern int present_pad_on;
 static void pad_key(int sc, int down) {   /* a DIK code; 0x80 is an extended key */
     INPUT in;
@@ -660,6 +661,88 @@ static void pad_key(int sc, int down) {   /* a DIK code; 0x80 is an extended key
     in.ki.dwFlags = KEYEVENTF_SCANCODE | (sc & 0x80 ? KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : KEYEVENTF_KEYUP);
     SendInput(1, &in, sizeof in);
 }
+
+/* The right stick. [pad] in kiss.ini: turn_x / turn_y in degrees a second at
+ * full deflection, deadzone and curve in percent (curve 100 = straight, 200 =
+ * squared), ramp in ms, invert_y. */
+static struct { float x, y, dead, curve, ramp; int inv, ready; } g_look;
+static struct { float x, y; DWORD at, hold; } g_stick[8];   /* --stick */
+static int g_nstick;
+static DWORD g_stick_t0;
+static uint32_t g_camera;   /* the last one the shell set a FOV on */
+
+static void look_config(void) {
+    char ini[MAX_PATH], *dot;
+    GetModuleFileNameA(NULL, ini, MAX_PATH - 1);
+    ini[MAX_PATH - 1] = 0;
+    if ((dot = strrchr(ini, '.')) != NULL) strcpy(dot, ".ini");
+    g_look.x = (float)GetPrivateProfileIntA("pad", "turn_x", 130, ini);
+    g_look.y = (float)GetPrivateProfileIntA("pad", "turn_y", 130, ini);
+    g_look.dead = GetPrivateProfileIntA("pad", "deadzone", 18, ini) / 100.0f;
+    g_look.curve = GetPrivateProfileIntA("pad", "curve", 200, ini) / 100.0f;
+    g_look.ramp = GetPrivateProfileIntA("pad", "ramp", 200, ini) / 1000.0f;
+    g_look.inv = GetPrivateProfileIntA("pad", "invert_y", 0, ini);
+    if (g_look.dead < 0 || g_look.dead > 0.9f) g_look.dead = 0.18f;
+    if (g_look.curve < 0.5f || g_look.curve > 5.0f) g_look.curve = 2.0f;
+    g_look.ready = 1;
+}
+
+/* The turn since the last call, in degrees. The dead zone is round and the
+ * curve works on the deflection, not on each axis, so a direction stays the
+ * direction; the speed builds up over `ramp`, so a tap is a small turn. */
+static void look_step(float rx, float ry, float* yaw, float* pitch) {
+    static LARGE_INTEGER f, last;
+    static float speed;
+    LARGE_INTEGER now;
+    *yaw = *pitch = 0;
+    if (!g_look.ready) look_config();
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&now);
+    float dt = last.QuadPart ? (float)(now.QuadPart - last.QuadPart) / (float)f.QuadPart : 0;
+    last = now;
+    if (dt > 0.1f) dt = 0.1f;
+    float len = sqrtf(rx * rx + ry * ry);
+    if (len <= g_look.dead) { speed = 0; return; }
+    float want = (len - g_look.dead) / (1.0f - g_look.dead);
+    want = powf(want > 1 ? 1 : want, g_look.curve);
+    float up = g_look.ramp > 0 ? dt / g_look.ramp : 1;
+    speed = want > speed + up ? speed + up : want;
+    *yaw = rx / len * speed * g_look.x * dt;
+    *pitch = (g_look.inv ? -ry : ry) / len * speed * g_look.y * dt;
+}
+
+/* The engine's ReadInput (client.exe 0x01CD4220, cdecl: manager, actions,
+ * float axisOffsets[3]), called through the input manager's table: it sums the
+ * mouse into axisOffsets, and the shell turns the view by them. The stick goes
+ * in there rather than through SendInput's mouse, where a count is worth what
+ * the mouse settings make of it. */
+#define READ_INPUT 0x01CD4220u
+#define LOOK_UNIT (8.0f / 57.29578f)   /* an offset of 1 turns the view by 1/8 radian (measured) */
+void sub_01CD4220(void);
+static void hook_read_input(void) {
+    float* axis = (float*)(uintptr_t)MEM32(g_esp + 12);
+    sub_01CD4220();
+    present_pad p;
+    float yaw, pitch;
+    if (!g_wnd || !present_pad_on || GetForegroundWindow() != g_wnd || !present_pad_read(&p)) memset(&p, 0, sizeof p);
+    for (int i = 0; i < g_nstick; i++) {
+        DWORD t = GetTickCount() - g_stick_t0;
+        if (t >= g_stick[i].at && t < g_stick[i].at + g_stick[i].hold) p.rx = g_stick[i].x, p.ry = g_stick[i].y;
+    }
+    look_step(p.rx, p.ry, &yaw, &pitch);
+    if (g_nstick && g_camera) {   /* what the stick asked for, and where the camera (its quaternion) points */
+        const float* q = (const float*)(uintptr_t)(g_camera + 0x4C);
+        static int n;
+        if (n++ % 4 == 0 || yaw || pitch)
+            printf("[look] %lu ms: stick %.2f %.2f, mouse %.4f %.4f, add %.3f %.3f; view yaw %.2f pitch %.2f\n",
+                   GetTickCount() - g_stick_t0, p.rx, p.ry, axis[0], axis[1], yaw, pitch,
+                   atan2f(2 * (q[0] * q[2] + q[3] * q[1]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])) * 57.29578f,
+                   asinf(2 * (q[1] * q[2] - q[3] * q[0])) * 57.29578f);
+    }
+    axis[0] += yaw * LOOK_UNIT;
+    axis[1] += pitch * LOOK_UNIT;
+}
+
 static void pad_tick(void) {
     static uint8_t held[256];
     static unsigned last;
@@ -673,10 +756,8 @@ static void pad_tick(void) {
     if (p.ly > 0.5f || b & PRESENT_PAD_DOWN) want[0xD0] = 1;      /* Backward: Down */
     if (p.lx < -0.5f) want[0x1F] = 1;                              /* StrafeLeft: S */
     if (p.lx > 0.5f) want[0x21] = 1;                               /* StrafeRight: F */
-    if (p.rx < -0.4f || b & PRESENT_PAD_LEFT) want[0xCB] = 1;     /* Left */
-    if (p.rx > 0.4f || b & PRESENT_PAD_RIGHT) want[0xCD] = 1;     /* Right */
-    if (p.ry < -0.5f) want[0x1E] = 1;                              /* LookUp: A */
-    if (p.ry > 0.5f) want[0x2C] = 1;                               /* LookDown: Z */
+    if (b & PRESENT_PAD_LEFT) want[0xCB] = 1;                      /* Left */
+    if (b & PRESENT_PAD_RIGHT) want[0xCD] = 1;                     /* Right */
     if (p.rt > 0.3f) want[0x1D] = 1;                               /* Fire: Ctrl */
     if (p.lt > 0.3f) want[0x2A] = 1;                               /* Slow: Shift */
     if (b & PRESENT_PAD_A) want[0x39] = want[0x1C] = 1;            /* Jump: Space; Enter in the menus
@@ -724,6 +805,7 @@ static void hook_fov(void) {
     float* fx = (float*)(uintptr_t)(g_esp + 8);
     float* fy = (float*)(uintptr_t)(g_esp + 12);
     float a = g_screen_aspect, fx0 = *fx, fy0 = *fy;
+    g_camera = MEM32(g_esp + 4);
     if (g_hor_plus && a > 4.0f / 3.0f + 0.01f) {
         *fy = *fy * a * 0.75f;   /* the 4:3 game's: the shell's fovY is fovX * height / width */
         *fx = 2.0f * atanf(tanf(*fx * 0.5f) * a * 0.75f);
@@ -736,7 +818,8 @@ static void hook_fov(void) {
 }
 
 recomp_func_t recomp_lookup_manual(uint32_t va) {
-    return va == D3D_PRESENT ? hook_present : va == SET_CAMERA_FOV ? hook_fov : NULL;
+    return va == D3D_PRESENT ? hook_present : va == SET_CAMERA_FOV ? hook_fov :
+           va == READ_INPUT ? hook_read_input : NULL;
 }
 
 static DWORD WINAPI shot_thread(LPVOID unused) {
@@ -950,6 +1033,17 @@ static int host_main(int argc, char** argv) {
             g_keys[g_nkeys].vk = (WORD)strtoul(argv[i], &end, 0);
             g_keys[g_nkeys].hold = *end == ':' ? strtoul(end + 1, NULL, 0) : 250;
             g_keys[g_nkeys++].at = parse_time(at + 1);
+        }
+        else if (!strcmp(argv[i], "--stick") && i + 1 < argc && g_nstick < 8) {   /* X,Y:MS@S, the right stick */
+            float x = 0, y = 0;
+            unsigned long ms = 250;
+            char* at = strchr(argv[++i], '@');
+            if (!at || sscanf(argv[i], "%f,%f:%lu", &x, &y, &ms) < 2) { fprintf(stderr, "--stick wants X,Y:MS@seconds\n"); return 1; }
+            g_stick[g_nstick].x = x;
+            g_stick[g_nstick].y = y;
+            g_stick[g_nstick].hold = ms;
+            g_stick[g_nstick++].at = parse_time(at + 1);
+            g_stick_t0 = GetTickCount();
         }
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(argv[i], "--heap-check")) g_heap_check = 1;

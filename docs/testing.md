@@ -93,6 +93,7 @@ To record, run any `--key`/`--shot` script with `--record FILE.rec` (a
 | `--record FILE.mp4` | every presented frame to ffmpeg (on the GPU: with `--headless`, gpu3d's offscreen picture) |
 | `--shot S FILE.bmp` (S or `L`S) | save the picture at S seconds (up to 8): gpu3d's, at its full size; `--classic`: `d3d.ren`'s back buffer |
 | `--key VK[:MS]@S` | press a virtual key S seconds in, held MS ms (default 250): posted `WM_KEYDOWN`, plus native32's synthetic DirectInput keyboard under `--headless` (`SendInput` otherwise) |
+| `--stick X,Y:MS@S` | hold the right stick at X,Y (-1 to 1) S seconds in, for MS ms, and log the turn asked for and where the camera points (`[look]` lines) |
 | `--watchdog S` | stop after S seconds and say where every thread was |
 | `--game DIR` | the game folder (default `game`) |
 | `--rebased DIR` | the relocated modules (default `work\rebased`) |

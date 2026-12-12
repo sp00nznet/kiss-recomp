@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
 - The Setup shortcut runs `kiss.exe --run`; the host passes the engine its own
   `+windowed 1 +RGBRast 1 +ScreenWidth/+ScreenHeight` (and `+soundenable 0`
   under `PCRECOMP_MUTE`). Setup checks pcrecomp for the second texture stage.
+- The right stick is analog look instead of four keys: added to the engine's
+  axis offsets (`hook_read_input`), 130 degrees a second on both axes at full
+  deflection, `[pad]` in `kiss.ini` for the rest. `--stick X,Y:MS@S` holds it
+  in a test run and logs the view.
 
 ### Fixed
 - Over ssh (a test VM's session 0) the menus took no keys: the engine's window

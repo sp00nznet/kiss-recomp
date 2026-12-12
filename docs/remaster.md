@@ -78,10 +78,17 @@ At the first frame the engine's window goes to pcrecomp's presenter
 window's place and size in `kiss.ini`, and the Xbox pad. gpu3d draws into the
 window at its size. The pad presses the keys of KISS's default controls
 (`autoexec.cfg`'s rangebinds, `pad_tick`) while the window is in front: left
-stick move and strafe (Up/Down, S/F), right stick turn and look (Left/Right,
-A/Z), right trigger fire (Ctrl), left trigger walk (Shift), A jump (and Enter
-in the menus), B duck, X use, the bumpers the inventory, Y the next weapon
-(1 to 6), Start Escape, Back the scoreboard. `--no-pad` turns it off.
+stick move and strafe (Up/Down, S/F), D-pad the arrows, right trigger fire
+(Ctrl), left trigger walk (Shift), A jump (and Enter in the menus), B duck, X
+use, the bumpers the inventory, Y the next weapon (1 to 6), Start Escape, Back
+the scoreboard. `--no-pad` turns it off.
+
+The right stick is analog look: `hook_read_input` adds it to what the engine's
+ReadInput (client.exe `0x01CD4220`) hands the shell for the mouse, where 1 is
+1/8 radian. Its settings are `[pad]` in `kiss.ini`: `turn_x` and `turn_y`
+(degrees a second at full deflection, 130), `deadzone` (percent, 18), `curve`
+(percent, 200: the deflection squared), `ramp` (ms to full speed, 200) and
+`invert_y` (0).
 
 ## Input from ssh
 
