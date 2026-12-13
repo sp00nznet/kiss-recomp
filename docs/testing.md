@@ -32,6 +32,10 @@ The second line is the scripted path into the first level, headless: Enter
 past the intro movies, on New Profile, OK on the name "Player", Game, New
 Game, Lullaby, Pablo Ramirez, Start.
 
+Both scripted paths start from a game folder with no `profiles\*.cfg`. With one,
+the profile screen opens on it and a single Enter leads to the main menu, so
+leave out one `--key 0x0D`.
+
 Into the level and moving: times written `L<S>` count from the first load of
 the level's game code (`object.lto`), so they do not drift with the menus.
 

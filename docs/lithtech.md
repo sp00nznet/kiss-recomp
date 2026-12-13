@@ -10,7 +10,7 @@ This recomp started as a copy of the [Shogo recomp](https://github.com/sp00nznet
 | Game DLLs | inside `SHOGOP3.REZ` | files beside `client.exe` | the `rebase.py` rez step is gone |
 | REZ format | "RezMgr Version 1" | the same | yes: now pcrecomp `tools/formats/lithrez` |
 | Loading game DLLs | copied from the rez to `%TEMP%`, matched by PE timestamp | loaded from the game folder through the `-rez .` tree | yes, the host's `LoadLibraryA` handles both |
-| Command line | `-rez SHOGO.REZ ... ShogoP4.rez` | `-windowtitle ... -rez psycho.rez -rez KPCPatch.rez -rez . ++RenderDll d3d.ren` | rewritten |
+| Command line | `-rez SHOGO.REZ ... ShogoP4.rez` | `-windowtitle ... -rez psycho.rez -rez KPCPatch.rez -rez . -exedir . ++RenderDll d3d.ren` | rewritten |
 | Catalog and lift (`tools/catalog.py`, `run_lift.py`) | rtti.py + disasm32.py, one gen dir per module | unchanged | yes, as is |
 | Renderer | DirectX 6 (`IDirect3DDevice3`) | DirectX 6 too (`IDirectDraw4`, `IDirectDrawSurface4`, `IDirect3D3`; no DirectX 7 GUID in `d3d.ren`), lightmapping in one pass on a second texture stage when the caps allow | the hooks were rewritten at new VAs; the GPU path is Shogo's `gpu3d/d3d6` plus stage 1 ([remaster.md](remaster.md)) |
 | `+RGBRast 1`, heap code | needed | needed | yes: `native32_allow_heap_code` in pcrecomp now |

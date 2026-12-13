@@ -34,6 +34,10 @@ All notable changes to this project are documented here. The format follows
   under `PCRECOMP_MUTE`). Setup checks pcrecomp for the second texture stage.
 
 ### Fixed
+- The profile screen lists the profiles: the host passes the engine `-exedir .`,
+  as the game's launcher does. Without it the shell searched
+  `.\client.exeprofiles\*.cfg` and every start offered only "New Profile"; the
+  saves are kept by profile, so they were out of reach too.
 - Over ssh (a test VM's session 0) the menus took no keys: the engine's window
   is never visible there, and `--key` posted only to visible windows. The host
   also finds it by its title now; the scripted path reaches the first level

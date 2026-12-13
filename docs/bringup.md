@@ -115,6 +115,16 @@ the player a step; a turn needs a second or more). Menu timing drifts with
 machine load, so in-level times can be written `L<S>`, counted from the first
 `LoadLibrary` of `object.lto`.
 
+## 8. The profiles that were there but not listed
+
+Every start offered only "New Profile", though `profiles\Player.cfg` was
+written, so the last game's settings and saves (`save\Player\`) were out of
+reach unless the same name was typed again. The shell lists
+`%sprofiles\*.cfg` (`sub_20030DE0`); it asks the engine for the folder, which is
+what `-exedir` said. With no `-exedir` it falls back to the path of `client.exe`
+in the trees, and searched `.\client.exeprofiles\*.cfg`. `psycho.exe` always
+passes `-exedir` with the game folder; the host now passes `-exedir .`.
+
 ## Debugging aids
 
 - `--heap-check`: every guest heap call validates every heap in the

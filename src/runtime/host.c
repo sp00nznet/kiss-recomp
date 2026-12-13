@@ -1024,10 +1024,13 @@ static int host_main(int argc, char** argv) {
     /* What psycho.exe (the launcher) passes, the patch rez last so it wins,
      * and the game folder as a resource tree of its own: the game DLLs are
      * files there, not entries in a rez, and the engine finds them only
-     * through its trees ("Error copying file cshell.dll" without it). */
+     * through its trees ("Error copying file cshell.dll" without it).
+     * -exedir is the launcher's too: the shell looks for the profiles there.
+     * Without it, it took ".\client.exe" for the folder, found none, and every
+     * start offered only "New Profile" (the saves are kept by profile). */
     _snprintf(g_guest_cmdline, sizeof g_guest_cmdline - 1,
               "\"%s\\client.exe\" -windowtitle \"The Nightmare Child\" -rez psycho.rez"
-              " -rez KPCPatch.rez -rez . ++RenderDll d3d.ren%s", g_game_dir, tail);
+              " -rez KPCPatch.rez -rez . -exedir . ++RenderDll d3d.ren%s", g_game_dir, tail);
     SetDllDirectoryA(g_game_dir);
 
     native32_init();
