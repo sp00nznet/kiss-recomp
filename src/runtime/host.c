@@ -39,12 +39,16 @@ typedef struct {
     int         attached;
     uint32_t    stamp;      /* PE TimeDateStamp, read once mapped */
     uint32_t    span;       /* bytes mapped */
+    int         reloads;    /* FreeLibrary really unloads it (see writable_sections) */
+    int         refs;       /* LoadLibrary minus FreeLibrary */
+    int         detached;   /* unloaded: its writable sections are to be put back */
+    uint8_t*    snap;       /* its writable sections, as mapped and bound */
 } module_t;
 
 static module_t g_modules[] = {
     { "client.exe",  0x01CA0000u },
     { "server.dll",  0x10000000u },
-    { "d3d.ren",     0x10100000u },
+    { "d3d.ren",     0x10100000u, 0, 0, 0, 1 },
     { "cres.dll",    0x10300000u },
     { "object.lto",  0x10400000u },
     { "sres.dll",    0x10600000u },
@@ -100,9 +104,47 @@ static module_t* module_by_file(const char* path) {
     return NULL;
 }
 
+/* When the window loses the focus the engine frees d3d.ren, and when the focus
+ * comes back it loads it again (FreeLibrary, LoadLibrary). Windows gives the
+ * second load fresh data and runs its DllMain again; here the module stayed
+ * mapped and attached, so it went on with the first run's CRT heap, device and
+ * surfaces, and crashed (a null write in sub_10134610). So a module marked
+ * `reloads` keeps a copy of its writable sections as they were before any of
+ * its code ran: FreeLibrary's last reference runs DllMain(DETACH), the next
+ * LoadLibrary puts the copy back and runs DllMain(ATTACH). */
+static void writable_sections(module_t* m, int restore) {
+    IMAGE_NT_HEADERS32* nt = nt_of(m->base);
+    IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
+    size_t at = 0, total = 0;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (s[i].Characteristics & IMAGE_SCN_MEM_WRITE) total += s[i].Misc.VirtualSize;
+    if (!restore && !m->snap && !(m->snap = (uint8_t*)malloc(total ? total : 1))) return;
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
+        if (!(s[i].Characteristics & IMAGE_SCN_MEM_WRITE)) continue;
+        uint8_t* sec = (uint8_t*)(uintptr_t)(m->base + s[i].VirtualAddress);
+        if (restore) memcpy(sec, m->snap + at, s[i].Misc.VirtualSize);
+        else memcpy(m->snap + at, sec, s[i].Misc.VirtualSize);
+        at += s[i].Misc.VirtualSize;
+    }
+    fprintf(stderr, "[load] %s: %u bytes of writable sections %s\n", m->name, (unsigned)total, restore ? "restored" : "kept");
+}
+
+static void detach(module_t* m) {
+    IMAGE_NT_HEADERS32* nt = nt_of(m->base);
+    if (!m->attached || !m->snap) return;
+    if (nt->OptionalHeader.AddressOfEntryPoint) {
+        uint32_t args[3] = { m->base, DLL_PROCESS_DETACH, 0 };
+        fprintf(stderr, "[load] %s: DllMain(DETACH)\n", m->name);
+        native32_call_guest(m->base + nt->OptionalHeader.AddressOfEntryPoint, 3, args);
+    }
+    m->attached = 0;
+    m->detached = 1;
+}
+
 static int attach(module_t* m) {
     if (m->attached) return 1;
     m->attached = 1;
+    if (m->detached) writable_sections(m, 1), m->detached = 0;
     uint8_t* b = (uint8_t*)(uintptr_t)m->base;
     IMAGE_NT_HEADERS32* nt = nt_of(m->base);
     IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
@@ -143,6 +185,7 @@ static void shim_LoadLibraryA(void) {
         fprintf(stderr, "[load] %s -> %s\n", name, m->name);
         if (!g_level_t0 && !_stricmp(m->name, "object.lto")) g_level_t0 = GetTickCount();
         g_eax = attach(m) ? m->base : 0;
+        if (g_eax && m->reloads) m->refs++;
     } else {
         g_eax = (uint32_t)(uintptr_t)LoadLibraryA(name);
         fprintf(stderr, "[load] %s native -> %08X (from sub_%08X)\n", name, g_eax, g_cur_func);
@@ -151,7 +194,10 @@ static void shim_LoadLibraryA(void) {
 }
 
 static void shim_FreeLibrary(void) {
-    g_eax = module_by_base(ARG(0)) ? TRUE : FreeLibrary((HMODULE)(uintptr_t)ARG(0));
+    module_t* m = module_by_base(ARG(0));
+    if (m) fprintf(stderr, "[load] FreeLibrary(%s)\n", m->name);
+    if (m && m->reloads && m->refs > 0 && --m->refs == 0) detach(m);
+    g_eax = m ? TRUE : FreeLibrary((HMODULE)(uintptr_t)ARG(0));
     g_esp += 4 + 1 * 4;
 }
 
@@ -840,6 +886,29 @@ static DWORD WINAPI key_thread(LPVOID unused) {
     return 0;
 }
 
+/* --blur S:MS: the window loses the focus at S seconds (L<S>: from the level
+ * load) for MS ms, as when another program comes to the front: the messages
+ * Windows sends, posted. */
+static DWORD g_blur_at, g_blur_ms;
+static DWORD WINAPI blur_thread(LPVOID unused) {
+    (void)unused;
+    DWORD at = due_at(GetTickCount(), g_blur_at), now = GetTickCount();
+    if (at > now) Sleep(at - now);
+    HWND w = NULL;
+    EnumWindows(find_window, (LPARAM)&w);
+    if (!w) { printf("[blur] no window\n"); return 0; }
+    printf("[blur] the window loses the focus for %lu ms\n", g_blur_ms);
+    PostMessageA(w, WM_ACTIVATE, WA_INACTIVE, 0);
+    PostMessageA(w, WM_ACTIVATEAPP, FALSE, 0);
+    PostMessageA(w, WM_KILLFOCUS, 0, 0);
+    Sleep(g_blur_ms);
+    PostMessageA(w, WM_ACTIVATEAPP, TRUE, 0);
+    PostMessageA(w, WM_ACTIVATE, WA_ACTIVE, 0);
+    PostMessageA(w, WM_SETFOCUS, 0, 0);
+    printf("[blur] the window has the focus again\n");
+    return 0;
+}
+
 /* --trace-at S: the native-call trace for one second from S seconds, so a
  * steady state can be read without tracing the whole start-up. */
 static DWORD g_trace_at;
@@ -954,6 +1023,11 @@ static int host_main(int argc, char** argv) {
             g_keys[g_nkeys++].at = parse_time(at + 1);
         }
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
+        else if (!strcmp(argv[i], "--blur") && i + 1 < argc) {   /* S:MS */
+            char* c = strchr(argv[++i], ':');
+            g_blur_at = parse_time(argv[i]);
+            g_blur_ms = c ? strtoul(c + 1, NULL, 0) : 3000;
+        }
         else if (!strcmp(argv[i], "--heap-check")) g_heap_check = 1;
         else if (!strcmp(argv[i], "--early-miles")) g_early_miles = 1;
         else if (!strcmp(argv[i], "--record") && i + 1 < argc) {   /* .mp4: video; else the input log */
@@ -1064,6 +1138,8 @@ static int host_main(int argc, char** argv) {
     for (int i = 0; i < NMODULES; i++)
         missing += native32_bind(g_modules[i].base, g_shims, (int)(sizeof g_shims / sizeof g_shims[0]));
     if (missing) fprintf(stderr, "warning: %d imports unresolved\n", missing);
+    for (int i = 0; i < NMODULES; i++)
+        if (g_modules[i].reloads) writable_sections(&g_modules[i], 0);
 
     uint32_t entry = g_exe->base + nt_of(g_exe->base)->OptionalHeader.AddressOfEntryPoint;
     printf("  guest %s\n", g_guest_cmdline);
@@ -1078,6 +1154,7 @@ static int host_main(int argc, char** argv) {
     if (g_shots) CloseHandle(CreateThread(NULL, 0, shot_thread, NULL, 0, NULL));
     if (g_trace_at) CloseHandle(CreateThread(NULL, 0, trace_window, NULL, 0, NULL));
     if (g_nkeys) CloseHandle(CreateThread(NULL, 0, key_thread, NULL, 0, NULL));
+    if (g_blur_at) CloseHandle(CreateThread(NULL, 0, blur_thread, NULL, 0, NULL));
     if (!attach(g_exe)) return 1;
     printf("  entering 0x%08X\n\n", entry);
     if (g_exe_native) ((void (*)(void))(uintptr_t)entry)();   /* --native client.exe: its own code */

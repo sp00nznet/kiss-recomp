@@ -105,6 +105,7 @@ To record, run any `--key`/`--shot` script with `--record FILE.rec` (a
 | `--stages 1` | d3d6's `ValidateDevice` refuses a second texture stage (the game's two-pass paths) |
 | `--msaa N` | the 3D's samples a pixel (default 4) |
 | `--fullscreen`, `--windowed`, `--vsync 0\|1`, `--no-pad` | pcrecomp's presenter (also in `kiss.ini`, F10) |
+| `--blur S:MS` | the window loses the focus at S seconds (or `L`S) for MS ms: the activation messages Windows sends, posted |
 | `--trace-at S` | one second of the native-call trace at S seconds |
 | `--native-trace`, `--callbacks` | one line per call into Windows, or back from it |
 | `--heap-check` | validate every heap at each guest heap call |

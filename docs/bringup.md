@@ -123,3 +123,14 @@ machine load, so in-level times can be written `L<S>`, counted from the first
   (for bisecting a lift bug to a module).
 - The crash report names the page state of a faulting address and scans the
   native stack for return addresses into loaded modules.
+
+## A renderer restart
+
+When the window loses the focus, the engine frees `d3d.ren`, and when the focus
+comes back it loads it again. The host kept the module mapped and attached, so
+the second load got no `DllMain` and the first run's data: the game stood
+still while the window was in the back and crashed when it came to the front
+(a null write in `sub_10134610`). `d3d.ren` is now unloaded and loaded the way
+Windows does it: the last `FreeLibrary` runs its `DllMain(DETACH)`, the next
+`LoadLibrary` puts back its writable sections as they were mapped and bound and
+runs `DllMain(ATTACH)`. `--blur L80:4000` takes the focus away in a test run.

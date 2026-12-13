@@ -25,6 +25,11 @@ All notable changes to this project are documented here. The format follows
 - `--fps`, `--d3d6-log` (the renderer's census), `--stages`, `--msaa`,
   `--res`, `--classic`, `--classic-fov`; `--shot` and `--record` take gpu3d's
   picture at its full size.
+- `--blur S:MS`: the window loses the focus in a test run. With it, why the
+  game stood still when the window lost the focus and crashed when it came
+  back: the engine frees `d3d.ren` and loads it again, and the host gave the
+  second load the first run's data and no `DllMain`. `d3d.ren` now unloads and
+  loads fresh, as on Windows.
 
 ### Changed
 - No relaunch under Windows' `16BITCOLOR` layer by default: d3d6 makes the
